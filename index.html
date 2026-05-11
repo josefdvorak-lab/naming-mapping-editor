@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naming mapping editor</title>
+<style>
+:root { color-scheme: light; }
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;color:#111;background:#fff;padding:16px}
+.header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.header h1{font-size:15px;font-weight:500}
+.count-pill{background:#f0f0f0;color:#555;font-size:11px;padding:2px 9px;border-radius:12px}
+.toolbar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+input[type=text],select{height:32px;border:0.5px solid #ccc;border-radius:6px;padding:0 10px;font-size:13px;background:#fff;color:#111;outline:none}
+input[type=text]:focus,select:focus{border-color:#378ADD;box-shadow:0 0 0 2px rgba(55,138,221,0.15)}
+button{height:32px;padding:0 13px;border:0.5px solid #ccc;border-radius:6px;background:transparent;color:#111;cursor:pointer;font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+button:hover{background:#f5f5f5}
+button:active{transform:scale(0.98)}
+.btn-primary{background:#111;color:#fff;border-color:#111}
+.btn-primary:hover{background:#333}
+.spacer{flex:1}
+.table-outer{border:0.5px solid #e0e0e0;border-radius:8px;overflow:hidden}
+.table-scroll{max-height:540px;overflow-y:auto;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:1060px}
+thead th{position:sticky;top:0;z-index:2;background:#f8f8f6;padding:9px 10px;text-align:left;font-weight:500;color:#555;border-bottom:0.5px solid #ddd;white-space:nowrap}
+tbody tr:nth-child(even){background:#fafaf8}
+tbody tr:hover{background:#f0f6ff}
+td{padding:5px 10px;border-bottom:0.5px solid #f0f0f0;vertical-align:middle}
+.editable{cursor:text;outline:none}
+.editable:focus{outline:2px solid #378ADD;border-radius:3px;outline-offset:-1px;background:#fff!important}
+.c-country{width:56px;font-weight:500;color:#555;text-transform:uppercase}
+.c-account{width:130px}
+.c-field{width:120px}
+.c-name{max-width:185px}
+.c-biz{width:90px}
+.c-del{width:36px;text-align:center}
+.inner{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:178px;display:block}
+.field-sel,.biz-sel{width:100%;border:none;background:transparent;font-size:13px;color:#111;cursor:pointer;padding:0;outline:none}
+.field-sel:focus,.biz-sel:focus{outline:2px solid #378ADD;border-radius:3px}
+.badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:500;white-space:nowrap}
+.bd{background:#dbeafe;color:#1d4ed8}
+.bb{background:#dcfce7;color:#166534}
+.be{background:#fef3c7;color:#92400e}
+.biz-daas{color:#0369a1;font-weight:500}
+.biz-sf{color:#7c3aed;font-weight:500}
+.del-btn{background:transparent;border:none;cursor:pointer;color:#ccc;padding:2px 6px;border-radius:4px;font-size:18px;line-height:1;height:auto}
+.del-btn:hover{color:#dc2626;background:#fef2f2}
+.footer{margin-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#888}
+.spacer{flex:1}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:8px 18px;border-radius:8px;font-size:13px;opacity:0;transition:opacity 0.2s;z-index:100;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Naming mapping editor</h1>
+  <span class="count-pill" id="totalPill">0 entries</span>
+</div>
+
+<div class="toolbar">
+  <input type="text" id="srch" placeholder="Search..." style="width:160px" oninput="render()">
+  <select id="ctryF" onchange="render()">
+    <option value="">All countries</option>
+  </select>
+  <select id="fldF" onchange="render()">
+    <option value="">All Looker fields</option>
+    <option>Merchant Name</option>
+    <option>Brand Name</option>
+    <option>Enterprise Name</option>
+  </select>
+  <select id="bizF" onchange="render()">
+    <option value="">All business lines</option>
+    <option value="daas">daas</option>
+    <option value="storefront">storefront</option>
+    <option value="">— unset —</option>
+  </select>
+  <div class="spacer"></div>
+  <button onclick="addRow()">+ Add row</button>
+  <button onclick="exportCSV()">&#8595; Export CSV</button>
+  <button class="btn-primary" onclick="copyForClaude()">Copy for Claude &#8599;</button>
+</div>
+
+<div class="table-outer">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th class="c-country">Country</th>
+          <th class="c-account">Account</th>
+          <th class="c-field">Primary Looker field</th>
+          <th class="c-name">Merchant name</th>
+          <th class="c-name">Brand name</th>
+          <th class="c-name">Enterprise name</th>
+          <th class="c-biz">Business line</th>
+          <th class="c-del"></th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="footer">
+  <span id="rowCount"></span>
+  <span>Click any cell to edit &nbsp;·&nbsp; <strong>Copy for Claude</strong> then paste in chat to save</span>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// [country, account, lookerField, merchantName, brandName, enterpriseName, businessLine]
+let data = [
+["AUT","dm","Merchant Name","dm drogerie markt GmbH","","","daas"],
+["AUT","Domino's","Enterprise Name","DRIVE Daufood Austria GmbH","DRIVE Domino's Pizza","Daufood - Austria","daas"],
+["AUT","Noodle King","Merchant Name","JetPos GmbH","","","daas"],
+["AUT","Media Markt","Enterprise Name","","","MediaMarkt - Austria","daas"],
+["AUT","Choice QR","Merchant Name","DRIVE Choice QR s.r.o","","",""],
+["AUT","Akakiko","Enterprise Name","","","Akakiko - Austria",""],
+["AUT","biofrische","Merchant Name","DRIVE Tapovan Gmbh","","",""],
+["AZE","Aptekonline","Enterprise Name","AZƏRIMED QSC","","Azeri Med - Azerbaijan","daas"],
+["AZE","Kapital Bank","Brand Name","Kapital Bank ASC","Kapital Bank","Kapital Bank Azerbaijan","daas"],
+["AZE","KFC","Brand Name","GFC MMC Drive KFC","KFC","","daas"],
+["AZE","Oriflame","Enterprise Name","ORIFLAME MMC Drive","","Oriflame - Azerbaijan","daas"],
+["AZE","Pizza Hut","Brand Name","","Pizza Hut","","daas"],
+["AZE","Bravo","Enterprise Name","","Bravo Supermarket","Bravo Storefront - Azerbaijan","daas"],
+["AZE","Colibri","Merchant Name","COLIBRI EXPRESS MMC (Drive)","","",""],
+["AZE","Vadi.az","Merchant Name","VADİ GROUP MMC","","",""],
+["AZE","Bakcell","Merchant Name","BAKCELL MMC","","",""],
+["BGR","KFC","Enterprise Name","","KFC","KFC Samex - Bulgaria","daas"],
+["BGR","Ribs & Sticks","Merchant Name","РИБС ЕНД СТИКС ЕООД","","","daas"],
+["BGR","Pizza Pro","Merchant Name","Pizza Pro Ltd","","",""],
+["CYP","Dodo Pizza","Enterprise Name","GTC PIZZA LTD (DRIVE)","Dodo Pizza","Dodo Pizza - Cyprus","daas"],
+["CYP","McDonald's","Merchant Name","FAMILY RESTAURANTS ANDREOU CO LTD (DRIVE)","","","daas"],
+["CZE","Albert","Brand Name","","Albert","Albert - Czechia","daas"],
+["CZE","Bageteria Boulevard","Enterprise Name","Crocodille ČR, spol. s r. o. 2","Bageterie Boulevard","Crocodille - Czechia","daas"],
+["CZE","dm","Enterprise Name","dm drogerie markt s.r.o.","","dm drogerie markt - Czechia","daas"],
+["CZE","GymBeam","Brand Name","","Gymbeam","","daas"],
+["CZE","KFC","Brand Name","","KFC - DRIVE","Amrest - Czechia","daas"],
+["CZE","La Patas","Enterprise Name","La Patas s.r.o.","La Patas","La Patas - Czechia","daas"],
+["CZE","Sportisimo","Enterprise Name","","","SPORTISIMO - Czechia","daas"],
+["CZE","Super Zoo","Merchant Name","Plaček Pet Products s.r.o. - 1","","","daas"],
+["CZE","Choice QR","Enterprise Name","","","Choice - Czechia",""],
+["CZE","T-Mobile","Merchant Name","T-Mobile Czech Republic a.s. - 1","","",""],
+["DEU","Flink","Enterprise Name","Flink SE WD","Flink","Flink - Germany","daas"],
+["DEU","KFC","Enterprise Name","","KFC","Yum! Brands - Germany","daas"],
+["DEU","Dunkin' Donuts","Brand Name","","Dunkin'","","storefront"],
+["DEU","Sushi Yama","Brand Name","","Sushi Yama","",""],
+["DEU","Choice QR","Brand Name","Choice QR s.r.o.","Choice QR","Choice QR ENT - Germany",""],
+["DEU","Hans im Glück","Brand Name","Hans im Glück Restaurant GmbH (Drive Marienstrasse)","Hans im Glueck","Hans im Glueck - Germany",""],
+["DEU","Peter Pane","Brand Name","Paniceus Gastro Systemzentrale GmbH -WD-","Peter Pane","Peter Pane - Germany",""],
+["DNK","7-Eleven","Brand Name","","7-Eleven","","daas"],
+["DNK","Bahne","Brand Name","BAHNE SØRENSEN A/S (DRIVE)","Bahne","Bahne Denmark","daas"],
+["DNK","Jagger","Enterprise Name","Jagger Junk ApS (DRIVE)","OTTO Pizza","Jagger Group - Denmark","daas"],
+["DNK","Lagkagehuset","Enterprise Name","","Lagkagehuset","Lagkagehuset - Denmark","daas"],
+["DNK","OrderYOYO","Merchant Name","Orderyoyo A/S (DRIVE)","","","daas"],
+["DNK","Pizza Hut","Brand Name","","Pizza Hut","","daas"],
+["DNK","Sticks n Sushi","Merchant Name","STICKS 'N' SUSHI A/S (DRIVE)","Sticks'n'Sushi","Sticks'n'Sushi","daas"],
+["DNK","Wedo","Enterprise Name","","Wedo","Wedo - Denmark","daas"],
+["DNK","Burger Boom","Brand Name","","Burger Boom","","storefront"],
+["DNK","Q8/Ella Pizza","Brand Name","Q8 DANMARK A/S","Q8 Storefront","Q8 (Storefront) - Denmark","storefront"],
+["DNK","Ismageriet","Brand Name","Ismageriet Aps (DRIVE)","Ismageriet","Ismageriet - Denmark","daas"],
+["DNK","Bone's","Brand Name","Justborup Aps (DRIVE)","Bone's","Bone's Restauranter - Denmark","daas"],
+["DNK","Proshop","Brand Name","Proshop (DRIVE)","Proshop","Proshop - Denmark","daas"],
+["DNK","Hubb Kitchens","Brand Name","Hubb ApS (DRIVE)","Hubb Kitchens","Hubb Kitchens - Denmark","daas"],
+["DNK","Bodenhoffs","Brand Name","Bodenhoffs Bageri (DRIVE)","Bodenhoff","Bodenhoff - Denmark","daas"],
+["DNK","OLIOLI","Merchant Name","N/F OLIOLI ApS (DRIVE)","","","daas"],
+["DNK","Kcal Factory","Brand Name","KCAL Factory Amager A/S (DRIVE)","Kcal Factory","Kcal Factory - Denmark","daas"],
+["DNK","Pico Pizza","Brand Name","Pico Pizza Production ApS (DRIVE)","Pico Pizza","Pico Pizza - Denmark","daas"],
+["DNK","Kylling og Co","Brand Name","Kylling og Co Esbjerg ApS (DRIVE)","Kylling & Co","Kylling & Co - Denmark","daas"],
+["DNK","Bindia","Brand Name","Bindia Denmark Aps (DRIVE)","Bindia","Bindia - Denmark","daas"],
+["DNK","Garbanzo","Brand Name","Garbanzo ApS (DRIVE)","Banzo","Banzo - Denmark","daas"],
+["DNK","Mæsk","Brand Name","Mæsk ApS (DRIVE)","MÆSK","MÆSK - Denmark","daas"],
+["DNK","Wokshop","Brand Name","WOK SHOP ApS (DRIVE)","Wokshop","Wokshop - Denmark","daas"],
+["DNK","Max Burgers","Enterprise Name","We Love Burgers A/S (DRIVE)","MAX","MAX - Denmark",""],
+["EST","Dodo Pizza","Enterprise Name","Digilike, OÜ","Dodo Pizza","Dodo Pizza - Estonia","daas"],
+["EST","Domino's","Enterprise Name","D-PizzaEE, OÜ (DRIVE)","","Domino's Pizza - Estonia","daas"],
+["EST","Rimi","Enterprise Name","RIMI EESTI FOOD AS","","Rimi - Estonia","daas"],
+["EST","Prisma","Enterprise Name","AS, Prisma Peremarket","Prisma","Prisma - Estonia","daas"],
+["EST","Choice QR","Merchant Name","Choice QR s.r.o","","",""],
+["FIN","Burger King","Merchant Name","Restel Fast Food Oy (Drive)","Burger King Drive","Restel Finland","daas"],
+["FIN","Calori","Merchant Name","Calori Drive","","","daas"],
+["FIN","Pizza Hut","Merchant Name","Askur Oy (Drive)","Pizza Hut","Pizza Hut Finland","daas"],
+["FIN","Power","Merchant Name","Power Finland Oy (DRIVE)","","","daas"],
+["FIN","S-Group","Enterprise Name","","","SOK Drive - Finland","daas"],
+["FIN","Verkkokauppa","Brand Name","Verkkokauppa.com","Verkkokauppa.com","","daas"],
+["FIN","YA","Merchant Name","Yliopiston Apteekki Drive","Yliopiston Apteekki","Yliopiston Apteekki Finland","daas"],
+["FIN","Friends & Brgrs","Brand Name","","Friends & Brgrs","","storefront"],
+["FIN","Sotto","Enterprise Name","","","Sotto - Finland","storefront"],
+["FIN","Boneless","Brand Name","Kgf Group Oy","Boneless","Boneless - Finland","storefront"],
+["FIN","Gigantti","Brand Name","Gigantti Oy","Gigantti","Elkjop - Finland","daas"],
+["GEO","Domino's","Brand Name","LLC GEOpizza (Drive)","Domino's Pizza","Domino's Pizza - Georgia","daas"],
+["GEO","Gepha","Enterprise Name","","","GEPHA - Georgia","daas"],
+["GEO","KFC","Enterprise Name","","KFC","KFC - Georgia","daas"],
+["GEO","Kiwi","Merchant Name","LLC Kiwi (Drive)","","","daas"],
+["GEO","PSP","Brand Name","","PSP","","daas"],
+["GEO","Ska","Enterprise Name","","","SKA Group - Georgia","storefront"],
+["GEO","Quickshipper","Merchant Name","LLC QuickShipper","","",""],
+["GRC","Domino's","Brand Name","WD DAUFOOD GREECE / DAUFOOD GREECE","Domino's Pizza","Domino's Pizza - Greece","daas"],
+["GRC","Kotsovolos","Brand Name","WD DIXONS SOUTH EAST EUROPE","Kotsovolos WD","","daas"],
+["GRC","Pizza Fan","Merchant Name","WD ΦΑΝΑΤΙΚΣ ΠΙΤΣΑ","Pizza Fan","Pizza Fan","daas"],
+["GRC","Simply Burgers","Merchant Name","WD ΑΒΚ ΕΣΤΙΑΤΟΡΙΑ","","","daas"],
+["GRC","Stiq","Merchant Name","WD STIQ IKE","","","daas"],
+["GRC","Nespresso","Enterprise Name","","","Nespresso - Greece",""],
+["HRV","Dodo Pizza","Merchant Name","Orange Food Business D.o.o. (Drive)","","","daas"],
+["HRV","Domino's","Merchant Name","All About Pizza d.o.o. (Drive)","","","daas"],
+["HRV","KFC","Brand Name","Amrest Adria","KFC","","daas"],
+["HRV","Konzum","Enterprise Name","Konzum plus d.o.o. (Drive)","Konzum","Fortenova Group - Croatia","daas"],
+["HRV","Pizza Hut","Merchant Name","Top Pizza d.o.o. (Drive)","","","daas"],
+["HRV","Decathlon","Enterprise Name","","","Decathlon - Croatia",""],
+["HRV","Polleo Sport","Merchant Name","Polleo Adria D.o.o.","","",""],
+["HUN","Burger King","Merchant Name","Fusion Befektetési ZRT. /Drive","","","daas"],
+["HUN","dm","Merchant Name","dm-drogerie markt Kereskedelmi és Szolgáltató Kft. /Drive","","","daas"],
+["HUN","KFC","Brand Name","AmRest Vendéglátó Kft. /KFC Pécs Pláza - DriveWEB","KFC","Amrest Kft.","daas"],
+["HUN","Media Markt","Merchant Name","Media Markt Magyarország Kft. /DriveAPI","Media Markt","Media Markt Magyarország Kft.","daas"],
+["HUN","Pizza Forte","Merchant Name","Pizza Forte Kft. /DriveAPI","","","daas"],
+["HUN","Pizza Hut","Enterprise Name","","Pizza Hut","Pizza Hut - Hungary","daas"],
+["HUN","Tesco","Merchant Name","TESCO-GLOBAL Zrt. /Drive","","","daas"],
+["HUN","Pizza Me","Brand Name","","Pizza Me","","storefront"],
+["HUN","Choice QR","Merchant Name","Choice QR s.r.o. - Drive Integration","","",""],
+["HUN","Decathlon","Enterprise Name","","","Decathlon - Hungary",""],
+["HUN","GymBeam","Enterprise Name","GymBeam Hungary Kft. - Drive","GymBeam","GymBeam - Hungary","daas"],
+["HUN","Zing","Brand Name","We Love Beef Zrt - Drive","ZING BURGER & Co.","ZING BURGER & Co. - Hungary",""],
+["HUN","Falatozz","Merchant Name","DISTON-LINE Kereskedelmi és Szolgáltató Kft. - Drive","","",""],
+["ISL","Heimkaup","Enterprise Name","Heimkaup ehf","","Heimkaup - Iceland","daas"],
+["ISL","KFC","Enterprise Name","","","KFC - Iceland","daas"],
+["ISL","Pizzan","Enterprise Name","Pizzan ehf Drive","Pizzan","Pizzan - Iceland","daas"],
+["ISL","Smáríkið","Enterprise Name","","Smáríkið","Smáríkið - Iceland","daas"],
+["ISR","Agadir","Enterprise Name","110 Burger By Agadir Ltd*","Agadir Drive","Agadir - Drive Israel","daas"],
+["ISR","BBB Group","Enterprise Name","","BBB Drive","BBB Group - Drive Israel","daas"],
+["ISR","Burgeranch","Enterprise Name","","Burgeranch Drive","Burgeranch - Drive Israel","daas"],
+["ISR","Domino's","Enterprise Name","אלגד פיצה בעמ #","Domino's Pizza Drive","Domino's Pizza - Israel","daas"],
+["ISR","Golda","Brand Name","","Golda Drive","","daas"],
+["ISR","McDonald's","Enterprise Name","אלוניאל בעמ (Eilat)*","McDonald's ISR Drive","McDonald's - Israel","daas"],
+["ISR","Nono-Mimi","Brand Name","","Nono-Mimi - Drive Israel","Nono-Mimi - Drive Israel","daas"],
+["ISR","Pizza Hut","Enterprise Name","טבסקו אחזקות בעמ*","Pizza Hut Drive","Pizza Hut - Israel","daas"],
+["ISR","rebar","Brand Name","","rebar - Drive Israel","rebar - Drive Israel","daas"],
+["ISR","Super Pharm","Brand Name","","Super-Pharm IL","Super-Pharm IL","daas"],
+["JPN","7-Eleven","Enterprise Name","株式会社セブン・ミールサービス - Wolt Drive","セブンイレブン JPN Retail Drive","SEVEN ELEVEN Drive - Japan","daas"],
+["JPN","Kura Sushi","Enterprise Name","株式会社EPG - Wolt Drive","くら寿司 JPN Restaurant Drive","EPG Drive - Japan","daas"],
+["JPN","Matsuya","Merchant Name","株式会社エニキャリ (株式会社松屋フーズ) - Wolt Drive","エニキャリ 松屋 JPN Restaurant Drive","","daas"],
+["JPN","McDonald's","Merchant Name","株式会社エニキャリ (日本マクドナルド株式会社) - Wolt Drive","エニキャリ マクドナルド JPN Restaurant Drive","","daas"],
+["JPN","Pizza Hut","Enterprise Name","","","Pizza Hut Drive - Japan","daas"],
+["JPN","Skylark","Enterprise Name","株式会社すかいらーくホールディングス - Wolt Drive","藍屋 JPN Restaurant Drive","Skylark Drive - Japan","daas"],
+["JPN","Starbucks","Enterprise Name","","","Starbucks Coffee - Japan","storefront"],
+["JPN","Tsukiji Kaihin","Brand Name","","つきじ海賓 Storefront","","storefront"],
+["JPN","Ikinari Steak","Brand Name","","いきなりステーキ","","storefront"],
+["KAZ","Halyk Bank","Merchant Name","ТОО «Halyk Finservice» (Wolt Drive) 2","","","daas"],
+["KAZ","Kaspi","Enterprise Name","ТОО «Kaspi Магазин»","Kaspi","Kaspi Bank - Kazakhstan","daas"],
+["KAZ","Mechta market","Merchant Name","ТОО Мечта Маркет","","",""],
+["KAZ","Lanzhou","Merchant Name","Lanzhou Arbat WD","","",""],
+["KAZ","Safia","Merchant Name","ТОО Safia Coffee & Bakery WD Shymkent","Safia Cafe & Bakery","Safia - Kazakhstan",""],
+["KAZ","Makaronnaya lavka","Merchant Name","ТОО Макаронная by Sabina Temiralieva WD","","",""],
+["KAZ","Marwin","Brand Name","ТОО «Меломан Home Video»","MARWIN/Меломан","MARWINМеломан - Kazakhstan",""],
+["KAZ","Vkusvill","Merchant Name","ТОО Вкусвилл Казахстан","","",""],
+["LTU","Čili Pica","Merchant Name","Čili Pica, UAB","","","daas"],
+["LTU","Dodo Pizza","Brand Name","","Dodo Pizza","Dodo Pizza - Lithuania","daas"],
+["LTU","Domino's","Merchant Name","D-Pizza LT UAB","","","daas"],
+["LTU","Rimi","Enterprise Name","UAB Rimi Lietuva","Rimi","Rimi - Lithuania","daas"],
+["LTU","Jammi","Brand Name","Maisto mylėtojai, UAB","Jammi","Jammi - Lithuania",""],
+["LTU","Benu","Brand Name","UAB Benu Vaistinė Lietuva","BENU","Phoenix Group - Lithuania",""],
+["LVA","Domino's","Merchant Name","SIA D-Pizza LV","","","daas"],
+["LVA","Rimi","Merchant Name","SIA Rimi Latvia","","","daas"],
+["LVA","Super Zoo","Merchant Name","ZOO CENTRS SIA","","","daas"],
+["LVA","Choice QR","Merchant Name","Choice QR s.r.o","","",""],
+["MLT","Daves Food","Enterprise Name","","WD daves Food Store Zebbug","WD Euston Co Ltd - Malta","daas"],
+["MLT","Domino's","Brand Name","","Domino's Pizza","","daas"],
+["MLT","Pizza Hut","Brand Name","","Pizza Hut","","daas"],
+["NOR","Munu","Merchant Name","Munu AS","","",""],
+["NOR","Max Burgers","Brand Name","Max Norway AS (Drive)","MAX","MAX - Norway",""],
+["POL","Carrefour","Merchant Name","CARREFOUR (DRIVE)","Carrefour","Carrefour Poland","daas"],
+["POL","Dobra Buła","Brand Name","","Dobra Buła","","daas"],
+["POL","Dodo Pizza","Merchant Name","DODO Pizza (DRIVE)","","","daas"],
+["POL","Domino's","Merchant Name","Domino's (DRIVE)","","","daas"],
+["POL","KFC","Brand Name","","KFC","","daas"],
+["POL","Kura","Brand Name","Mateusz Wawro Restauracja KURA WD","Kura","","daas"],
+["POL","Manekin","Brand Name","Manekin - Południe - Łódź (Drive)","MANEKIN Poland","","daas"],
+["POL","Pizza Hut","Brand Name","","Pizza Hut","","daas"],
+["POL","San Giovanni","Brand Name","SAN GIOVANNI PSG S. Gall M. Ociepka s.c. (DRIVE)","Casa Di Pizza","","daas"],
+["POL","Choice QR","Enterprise Name","","","Choice QR - Poland",""],
+["POL","MAX Burgers","Enterprise Name","","","MAX Premium Burgers - Poland",""],
+["POL","Express Pizza","Brand Name","SZYNKARUK&SOKOŁOWSKI COMPANY S.C.","Express Pizza","Express Pizza - Poland",""],
+["ROU","Burger King","Merchant Name","REX CONCEPTS BK ROMANIA S.R.L.","","","daas"],
+["ROU","Dodo Pizza","Merchant Name","DODO PIZZA LUJERULUI SRL (drive)","","","daas"],
+["ROU","KFC","Merchant Name","US FOOD NETWORK SA","","","daas"],
+["ROU","Mega Image","Merchant Name","Mega Image SRL","","","daas"],
+["ROU","Original la Mav","Merchant Name","Original la Mav","","","daas"],
+["ROU","Pizza Hut","Merchant Name","AMERICAN RESTAURANT SYSTEM SA (drive)","","","daas"],
+["ROU","FoodFix","Merchant Name","FOODFIX TECH RO SRL","","",""],
+["ROU","Choice QR","Merchant Name","Choice QR s.r.o.","","",""],
+["ROU","Sushi Master","Enterprise Name","","","Sushi Master - Romania",""],
+["SRB","KFC","Merchant Name","AmRest d.o.o. Beograd (Wolt Drive)","","","daas"],
+["SRB","Vraperija","Merchant Name","Vraperija DOO BEOGRAD (Wolt Drive)","","","daas"],
+["SRB","Walter","Enterprise Name","Walter BBQ d.o.o. Beograd (Wolt Drive)","Walter","Walter - Serbia","daas"],
+["SRB","IQOS","Brand Name","Philip Morris Operations a.d. Niš (Wolt Drive)","IQOS SHOP","Philip Morris International - Serbia",""],
+["SRB","Benu","Merchant Name","Apotekarska ustanova BENU (Wolt Drive)","","",""],
+["SRB","The Saint","Merchant Name","Finest Food d.o.o. Beograd-Zvezdara (Wolt Drive)","","",""],
+["SVK","dm","Merchant Name","Drive | dm drogerie markt, s.r.o.","dm drogerie","dm drogerie markt, s.r.o. - Slovakia","daas"],
+["SVK","Domino's","Enterprise Name","","Domino's Pizza","APIM Gastro, s.r.o. - Slovakia","daas"],
+["SVK","Super Zoo","Enterprise Name","","","Placek Group - Slovakia","daas"],
+["SVK","Tesco","Enterprise Name","","","Tesco - Slovakia",""],
+["SVK","Choice QR","Enterprise Name","","","ChoiceQR - Slovakia",""],
+["SVN","dm","Enterprise Name","","","dm drogerie markt Slovenia - Slovenia","daas"],
+["SVN","Spar","Merchant Name","SPAR SLOVENIJA D.O.O. (DRIVE)","SPAR","SPAR - Slovenia","daas"],
+["SWE","Domino's","Enterprise Name","","","Dominos Pizza - Sweden","daas"],
+["SWE","DOZ Apotek","Enterprise Name","Wolt Drive - SWE - Admenta Sweden Ab","DOZ Apotek","Doz Apotek - Sweden","daas"],
+["SWE","Max Burgers","Merchant Name","Wolt Drive - SWE - MAX Burgers AB","MAX","MAX - Sweden","daas"],
+["SWE","Pizza Hut","Merchant Name","Wolt Drive - SWE - Pizza Hut","","","daas"],
+["SWE","KFC","Enterprise Name","","","KFC - Sweden",""],
+["SWE","Sushi Yama","Brand Name","","Sushi Yama","",""],
+["SWE","Phils Burger","Brand Name","Wolt Drive - SWE - Phil's","Phil's Burger","Phil's Burger - Sweden",""],
+["SWE","Holy Greens","Brand Name","","Holy Greens (Drive)","Holy Greens - Sweden",""],
+["SWE","Bastard Burgers","Brand Name","Wolt Drive - SWE - Bastard Burgers","Bastard Burgers","Bastard Burgers - Sweden",""],
+["SWE","Nespresso","Brand Name","Wolt Drive - SWE - Nespresso Sverige","Nespresso","Nespresso - Sweden",""],
+["SWE","Biteline","Merchant Name","Wolt Drive SWE - Biteline AB","","",""],
+["XKX","Hebs","Enterprise Name","","","Hebs Wolt Drive - Kosovo",""]
+];
+
+const FIELD_OPTS = ["","Merchant Name","Brand Name","Enterprise Name"];
+const BIZ_OPTS = ["","daas","storefront"];
+
+function buildCountryFilter(){
+  const s = document.getElementById("ctryF");
+  const cs = [...new Set(data.map(r=>r[0]).filter(Boolean))].sort();
+  cs.forEach(c=>{ const o=document.createElement("option"); o.value=c; o.textContent=c; s.appendChild(o); });
+}
+
+function getFiltered(){
+  const q = document.getElementById("srch").value.toLowerCase();
+  const ctry = document.getElementById("ctryF").value;
+  const fld = document.getElementById("fldF").value;
+  const biz = document.getElementById("bizF").value;
+  return data.map((r,i)=>({r,i})).filter(({r})=>{
+    if(ctry && r[0]!==ctry) return false;
+    if(fld && r[2]!==fld) return false;
+    // business line filter: handle "unset" as a special case
+    if(biz===""){
+      // "All business lines" — no filter
+    } else if(biz==="daas"||biz==="storefront"){
+      if(r[6]!==biz) return false;
+    } else {
+      // shouldn't happen
+    }
+    if(q && !r.join("|").toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function render(){
+  const tbody = document.getElementById("tbody");
+  const filtered = getFiltered();
+  tbody.innerHTML = "";
+
+  filtered.forEach(({r,i})=>{
+    const tr = document.createElement("tr");
+
+    const makeEditable = (colIdx, cls, upper) => {
+      const td = document.createElement("td");
+      td.className = cls + " editable";
+      td.contentEditable = true;
+      td.textContent = r[colIdx];
+      if(r[colIdx]) td.title = r[colIdx];
+      td.addEventListener("blur", e=>{
+        const v = e.target.textContent.trim();
+        data[i][colIdx] = upper ? v.toUpperCase() : v;
+        e.target.title = data[i][colIdx];
+      });
+      td.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); e.target.blur(); } });
+      return td;
+    };
+
+    tr.appendChild(makeEditable(0,"c-country",true));
+    tr.appendChild(makeEditable(1,"c-account",false));
+
+    // Looker field select
+    const tdF = document.createElement("td");
+    tdF.className = "c-field";
+    const selF = document.createElement("select");
+    selF.className = "field-sel";
+    FIELD_OPTS.forEach(opt=>{
+      const o = document.createElement("option");
+      o.value=opt; o.textContent=opt||"— choose —";
+      if(r[2]===opt) o.selected=true;
+      selF.appendChild(o);
+    });
+    selF.addEventListener("change", e=>{ data[i][2]=e.target.value; });
+    tdF.appendChild(selF);
+    tr.appendChild(tdF);
+
+    // Merchant / Brand / Enterprise (name columns)
+    [3,4,5].forEach(col=>{
+      const td = document.createElement("td");
+      td.className = "c-name editable";
+      td.contentEditable = true;
+      const span = document.createElement("span");
+      span.className = "inner";
+      span.textContent = r[col];
+      span.title = r[col];
+      td.appendChild(span);
+      td.addEventListener("focus", ()=>{ td.textContent = data[i][col]; });
+      td.addEventListener("blur", e=>{
+        const v = e.target.textContent.trim();
+        data[i][col] = v;
+        td.innerHTML = "";
+        const sp = document.createElement("span");
+        sp.className="inner"; sp.textContent=v; sp.title=v;
+        td.appendChild(sp);
+      });
+      td.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); e.target.blur(); } });
+      tr.appendChild(td);
+    });
+
+    // Business line select
+    const tdB = document.createElement("td");
+    tdB.className = "c-biz";
+    const selB = document.createElement("select");
+    selB.className = "biz-sel";
+    BIZ_OPTS.forEach(opt=>{
+      const o = document.createElement("option");
+      o.value=opt;
+      o.textContent=opt||"—";
+      if((r[6]||"")===opt) o.selected=true;
+      selB.appendChild(o);
+    });
+    if(r[6]==="daas") selB.classList.add("biz-daas");
+    else if(r[6]==="storefront") selB.classList.add("biz-sf");
+    selB.addEventListener("change", e=>{
+      data[i][6]=e.target.value;
+      selB.className="biz-sel"+(e.target.value==="daas"?" biz-daas":e.target.value==="storefront"?" biz-sf":"");
+    });
+    tdB.appendChild(selB);
+    tr.appendChild(tdB);
+
+    // Delete
+    const tdD = document.createElement("td");
+    tdD.className = "c-del";
+    const btn = document.createElement("button");
+    btn.className = "del-btn";
+    btn.textContent = "×";
+    btn.title = "Delete this row";
+    btn.addEventListener("click", ()=>{
+      if(confirm("Delete mapping: " + r[1] + " (" + r[0] + ")?")){ data.splice(i,1); render(); }
+    });
+    tdD.appendChild(btn);
+    tr.appendChild(tdD);
+
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById("totalPill").textContent = data.length + " entries";
+  document.getElementById("rowCount").textContent = filtered.length + " of " + data.length + " shown";
+}
+
+function addRow(){
+  data.unshift(["","","","","","",""]);
+  document.getElementById("srch").value="";
+  document.getElementById("ctryF").value="";
+  document.getElementById("fldF").value="";
+  document.getElementById("bizF").value="";
+  render();
+  setTimeout(()=>{
+    const first = document.querySelector("#tbody tr:first-child td.editable");
+    if(first){ first.focus(); first.textContent=""; }
+  },50);
+}
+
+function exportCSV(){
+  const hdr = "Country,Account,Primary Looker Field,Merchant Name,Brand Name,Enterprise Name,Business Line\n";
+  const rows = data.map(r=>r.map(c=>'"'+String(c||"").replace(/"/g,'""')+'"').join(",")).join("\n");
+  const blob = new Blob([hdr+rows],{type:"text/csv;charset=utf-8;"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href=url; a.download="naming_mapping_"+new Date().toISOString().slice(0,10)+".csv";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast("CSV downloaded");
+}
+
+function copyForClaude(){
+  const hdr = "| Country | Account | Primary Looker Field | Merchant Name | Brand Name | Enterprise Name | Business Line |\n|---------|---------|---------------------|---------------|------------|-----------------|---------------|";
+  const rows = data.map(r=>"| "+r[0]+" | "+r[1]+" | "+r[2]+" | "+r[3]+" | "+r[4]+" | "+r[5]+" | "+(r[6]||"")+" |").join("\n");
+  const msg = "Updated naming mapping ("+data.length+" entries) — please update commerce_platform_config.md:\n\n"+hdr+"\n"+rows;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(msg).then(()=>showToast("Copied! Paste in chat to save.")).catch(()=>fallbackCopy(msg));
+  } else { fallbackCopy(msg); }
+}
+
+function fallbackCopy(text){
+  const ta = document.createElement("textarea");
+  ta.value=text; ta.style.cssText="position:fixed;opacity:0;top:0;left:0";
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try{ document.execCommand("copy"); showToast("Copied! Paste in chat to save."); }
+  catch(e){ showToast("Copy failed — use Export CSV instead."); }
+  document.body.removeChild(ta);
+}
+
+function showToast(msg){
+  const t=document.getElementById("toast");
+  t.textContent=msg; t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"),3000);
+}
+
+buildCountryFilter();
+render();
+</script>
+</body>
+</html>
